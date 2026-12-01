@@ -208,7 +208,8 @@ class TestProgrammingExerciseEvaluate(BaseTestUtils):
 		self._place_in_lesson(self.course.name, "LMS Programming Exercise", self.exercise.name)
 
 	def test_it_scores_a_mix_of_hidden_and_visible_cases(self):
-		result = evaluate_programming_exercise(self.exercise.name, ["5", "0.0"])
+		# Our copy: "0.0" now equals "0" (tolerant compare), so a different value fails.
+		result = evaluate_programming_exercise(self.exercise.name, ["5", "1"])
 
 		self.assertEqual(result[0]["status"], "Passed")
 		self.assertEqual(result[1]["status"], "Failed")

@@ -57,6 +57,7 @@ from lms.lms.bulk_enrollment import (
 	search_users,
 )
 from lms.lms.code_runner import code_to_store, run_test_cases
+from lms.lms.output_compare import outputs_match
 from lms.lms.course_import_export import (
 	export_course_zip,
 	get_uploaded_zip_path,
@@ -3230,7 +3231,8 @@ def _score_test_case(case, produced, author: bool) -> dict:
 	expected = cstr(case.expected_output).strip()
 	return {
 		"idx": case.idx,
-		"status": "Passed" if output == expected else "Failed",
+		# Our copy: tolerant compare (spacing, case, number format), see output_compare.py.
+		"status": "Passed" if outputs_match(output, expected) else "Failed",
 		"hidden": case.hidden,
 		"output": output,
 		"expected_output": _redact_expected(case, author),
