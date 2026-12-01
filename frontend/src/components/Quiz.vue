@@ -25,6 +25,17 @@
 				"
 			>
 				<Badge
+					v-if="passedAttempt && !quizSubmission.data && activeQuestion == 0"
+					data-testid="quiz-passed-badge"
+					size="sm"
+					theme="green"
+				>
+					<template #prefix>
+						<span class="lucide-circle-check size-3.5" aria-hidden="true" />
+					</template>
+					{{ __('Passed') }}
+				</Badge>
+				<Badge
 					v-if="proctoringRunning"
 					data-testid="violation-count"
 					size="sm"
@@ -266,14 +277,31 @@
 									)
 								}}
 							</template>
+							<span
+								v-else-if="passedAttempt"
+								data-testid="quiz-passed-summary"
+								class="inline-flex items-center gap-1.5 font-medium text-ink-green-6"
+							>
+								<span
+									class="lucide-circle-check size-4 shrink-0"
+									aria-hidden="true"
+								/>
+								{{
+									__('Passed ({0}/{1} · {2}%)').format(
+										passedAttempt.score,
+										passedAttempt.score_out_of,
+										passedAttempt.percentage
+									)
+								}}
+							</span>
 						</span>
 						<div class="flex items-center gap-2">
 							<Button
-								variant="solid"
+								:variant="passedAttempt ? 'subtle' : 'solid'"
 								:disabled="!!quiz.data.enable_proctoring && !cameraReady"
 								@click="startQuiz"
 							>
-								{{ __('Start Quiz') }}
+								{{ passedAttempt ? __('Retake Quiz') : __('Start Quiz') }}
 							</Button>
 						</div>
 					</div>
@@ -1369,15 +1397,29 @@ const attempts = createResource<QuizAttempt[]>({
 	},
 })
 
+const passedAttempt = computed<QuizAttempt | null>(() => {
+	if (props.preview) return null
+	const rows = attempts.data
+	if (!rows?.length || !quiz.data) return null
+	const fallbackThreshold = quiz.data.passing_percentage ?? 0
+	return (
+		rows.find(
+			(row) => row.percentage >= (row.passing_percentage ?? fallbackThreshold)
+		) ?? null
+	)
+})
+
 watch(
 	() => quiz.data,
 	() => {
 		if (quiz.data) {
 			populateQuestions()
-		}
-		if (quiz.data && quiz.data.max_attempts) {
-			attempts.reload()
-			resetQuiz()
+			if (!props.preview && user.data?.name && (quiz.data.max_attempts || quiz.data.show_submission_history)) {
+				attempts.reload()
+				if (quiz.data.max_attempts) {
+					resetQuiz()
+				}
+			}
 		}
 	}
 )
@@ -1825,7 +1867,7 @@ const createSubmission = (reason: SubmissionReason = 'manual'): void => {
 				proctoringActive.value = false
 				if (props.quizName !== submittedQuiz) return
 				markLessonProgress()
-				if (quiz.data && quiz.data.max_attempts) attempts.reload()
+				if (quiz.data && !props.preview && user.data?.name && (quiz.data.max_attempts || quiz.data.show_submission_history)) attempts.reload()
 				stopTimer()
 			},
 			onError(err: FrappeResourceError) {
