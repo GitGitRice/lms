@@ -287,6 +287,7 @@ const languages = [
 	{ label: ' ', value: ' ' },
 	{ label: 'Python', value: 'Python' },
 	{ label: 'JavaScript', value: 'JavaScript' },
+	{ label: 'Java', value: 'Java' },
 ]
 
 const columns = computed(() => {

@@ -308,9 +308,10 @@ const startingCode = computed<string>(
 	() => exercise.value?.starter_code || boilerplate.value
 )
 
-const editorLanguage = computed<ExerciseLanguage>(() =>
-	exercise.value?.language === 'JavaScript' ? 'JavaScript' : 'Python'
-)
+const editorLanguage = computed<ExerciseLanguage>(() => {
+	const language = exercise.value?.language
+	return language === 'JavaScript' || language === 'Java' ? language : 'Python'
+})
 
 const runCommand = computed<string>(
 	() =>

@@ -16,7 +16,7 @@ export interface LMSProgrammingExercise {
 	/**	Problem Statement : Text Editor	*/
 	problem_statement: string
 	/**	Language : Select	*/
-	language: 'Python' | 'JavaScript' | 'Rust' | 'Go'
+	language: 'Python' | 'JavaScript' | 'Rust' | 'Go' | 'Java'
 	/**	Test Cases : Table - LMS Test Case	*/
 	test_cases?: LMSTestCase[]
 }

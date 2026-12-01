@@ -1,4 +1,4 @@
-export type ExerciseLanguage = 'Python' | 'JavaScript'
+export type ExerciseLanguage = 'Python' | 'JavaScript' | 'Java'
 
 export interface ProgrammingExercise {
 	name: string

@@ -34,9 +34,20 @@ const props = withDefaults(
 	{ contentClass: 'min-h-[16rem]', readonly: false }
 )
 
-const LANGUAGE_KEYS: Record<ExerciseLanguage, LanguageKey> = {
+const LANGUAGE_KEYS: Record<Exclude<ExerciseLanguage, 'Java'>, LanguageKey> = {
 	Python: 'python',
 	JavaScript: 'javascript',
+}
+
+// frappe-ui's loadLanguage has no Java key, so Java loads its CodeMirror package here.
+const loadEditorLanguage = async (
+	language: ExerciseLanguage
+): Promise<Extension> => {
+	if (language === 'Java') {
+		const { java } = await import('@codemirror/lang-java')
+		return java()
+	}
+	return loadLanguage(LANGUAGE_KEYS[language])
 }
 
 const kit = CodeKit.configure({ lineNumbers: {}, autocompletion: false })
@@ -48,7 +59,7 @@ watch(
 	async (language) => {
 		let loaded: Extension | null = null
 		try {
-			loaded = await loadLanguage(LANGUAGE_KEYS[language])
+			loaded = await loadEditorLanguage(language)
 		} catch (error) {
 			console.error(error)
 		}

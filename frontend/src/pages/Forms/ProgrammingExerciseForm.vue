@@ -249,7 +249,7 @@ const canManageExercise = computed(() => {
 // `owner`/`creation`/`modified` along would write meta fields back every save.
 type ExerciseForm = {
 	title: string
-	language: 'Python' | 'JavaScript'
+	language: 'Python' | 'JavaScript' | 'Java'
 	problem_statement: string
 	starter_code: string
 }
@@ -269,6 +269,7 @@ const testCaseRows = ref<
 const languageOptions = [
 	{ label: 'Python', value: 'Python' },
 	{ label: 'JavaScript', value: 'JavaScript' },
+	{ label: 'Java', value: 'Java' },
 ]
 
 const testCaseColumns = computed(() => ['Input', 'Expected Output', 'Hidden'])

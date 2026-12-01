@@ -15,6 +15,7 @@ export function boilerplateFor(language: string | undefined): string {
 const RUNNERS: Record<string, string> = {
 	python: 'python',
 	javascript: 'node',
+	java: 'java',
 }
 
 const EXTENSIONS: Record<string, string> = {
@@ -32,6 +33,8 @@ export function runnerCommand(language: string | undefined): string {
 
 export function sourceFilename(language: string | undefined): string {
 	const key = language?.toLowerCase() ?? ''
+	// Java needs the file named after its public class; the runner uses Main.java.
+	if (key === 'java') return 'Main.java'
 	return `solution.${EXTENSIONS[key] ?? 'txt'}`
 }
 

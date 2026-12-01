@@ -19,6 +19,14 @@ describe('runner command', () => {
 		expect(runnerCommand('Python')).toBe('python')
 	})
 
+	it('runs Java with java', () => {
+		expect(runnerCommand('Java')).toBe('java')
+	})
+
+	it('names a Java solution Main.java', () => {
+		expect(sourceFilename('Java')).toBe('Main.java')
+	})
+
 	it('runs JavaScript with node', () => {
 		expect(runnerCommand('JavaScript')).toBe('node')
 	})
