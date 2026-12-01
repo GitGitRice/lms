@@ -56,7 +56,8 @@ from lms.lms.bulk_enrollment import (
 	resolve_payment,
 	search_users,
 )
-from lms.lms.code_runner import code_to_store, run_test_cases
+from lms.lms.code_runner import code_to_store, run_junit_tests, run_test_cases
+from lms.lms.junit_exercise import junit_checks, junit_status
 from lms.lms.output_compare import outputs_match
 from lms.lms.course_import_export import (
 	export_course_zip,
@@ -3189,6 +3190,9 @@ def _exercise_for_viewer(doc, author: bool) -> dict:
 		"language": doc.language,
 		"problem_statement": doc.problem_statement,
 		"starter_code": doc.starter_code,
+		# Our copy: JUnit mode. The faulty code is never sent to the page.
+		"junit_mode": doc.junit_mode,
+		"starter_test": doc.starter_test,
 		"test_cases": [
 			{
 				"idx": case.idx,
@@ -3240,22 +3244,27 @@ def _score_test_case(case, produced, author: bool) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def create_programming_exercise_submission(exercise: str, submission: str, code: str):
+def create_programming_exercise_submission(
+	exercise: str, submission: str, code: str, test_code: str | None = None
+):
 	frappe.only_for(["Moderator", "Course Creator", "Batch Evaluator", "LMS Student"])
 	if submission == "new":
-		return make_new_exercise_submission(exercise, code)
-	update_exercise_submission(submission, code)
+		return make_new_exercise_submission(exercise, code, test_code)
+	update_exercise_submission(submission, code, test_code)
 	# The page takes the reply as the submission's name for its next save.
 	return submission
 
 
-def run_submitted_code(exercise: str, code: str) -> tuple[list[dict], str]:
+def run_submitted_code(exercise: str, code: str, test_code: str | None = None) -> dict:
 	"""Run `code`, as the page ran it, against every test case on the code runner
 	and score it. Nothing the browser reports about a run is trusted, so a learner
 	cannot save a pass it did not earn, nor store a hidden case's answer in a row
-	it can read back. Returns the scored rows and the code to store."""
+	it can read back. Returns the scored rows (`rows`) and the fields to store on
+	the submission (`fields`)."""
 	doc = frappe.get_doc("LMS Programming Exercise", exercise)
 	doc.check_permission("read")
+	if doc.junit_mode and not (test_code or "").strip():
+		frappe.throw(_("Write a test before you submit: the test editor is empty."))
 
 	outputs = run_test_cases(doc.language, code, doc.test_cases)
 	scored = _score_outputs(doc, outputs)
@@ -3268,28 +3277,49 @@ def run_submitted_code(exercise: str, code: str) -> tuple[list[dict], str]:
 		}
 		for case, row in zip(doc.test_cases, scored, strict=True)
 	]
-	return rows, code_to_store(doc.language, doc.starter_code, code)
+	stored_code = code_to_store(doc.language, doc.starter_code, code)
+	fields = {
+		"status": get_exercise_status(rows),
+		"code": stored_code,
+		# Nothing stripped: tells the page not to add the boilerplate back on load.
+		"full_code": stored_code == code,
+		"test_code": None,
+		"junit_checks": None,
+	}
+	if doc.junit_mode:
+		fields.update(_junit_fields(doc, code, test_code, fields["status"] == "Passed"))
+	return {"rows": rows, "fields": fields}
 
 
-def make_new_exercise_submission(exercise: str, code: str):
-	rows, stored_code = run_submitted_code(exercise, code)
+def _junit_fields(doc, code: str, test_code: str | None, code_correct: bool) -> dict:
+	"""Our copy: JUnit mode, see junit_exercise.py. The author's test cases gave
+	`code_correct`; the other two checks run the learner's tests here."""
+	own = run_junit_tests(doc.language, code, test_code)
+	faulty = run_junit_tests(doc.language, doc.faulty_code, test_code)
+	checks = junit_checks(own, code_correct, faulty)
+	return {
+		"status": junit_status(checks),
+		"test_code": test_code,
+		"junit_checks": frappe.as_json(checks),
+	}
+
+
+def make_new_exercise_submission(exercise: str, code: str, test_code: str | None = None):
+	graded = run_submitted_code(exercise, code, test_code)
 
 	submission = frappe.new_doc("LMS Programming Exercise Submission")
 	submission.exercise = exercise
 	submission.member = frappe.session.user
-	submission.code = stored_code
-	# Nothing stripped: tells the page not to add the boilerplate back on load.
-	submission.full_code = stored_code == code
-	for row in rows:
+	submission.update(graded["fields"])
+	for row in graded["rows"]:
 		submission.append("test_cases", row)
 
-	submission.status = get_exercise_status(rows)
 	submission.flags.graded_on_server = True
 	submission.insert()
 	return submission.name
 
 
-def update_exercise_submission(submission: str, code: str):
+def update_exercise_submission(submission: str, code: str, test_code: str | None = None):
 	member, exercise = frappe.db.get_value(
 		"LMS Programming Exercise Submission", submission, ["member", "exercise"]
 	) or (None, None)
@@ -3297,14 +3327,9 @@ def update_exercise_submission(submission: str, code: str):
 		frappe.throw(_("You do not have permission to update this submission."), frappe.PermissionError)
 
 	# Run against the submission's own exercise, never one named in the request.
-	rows, stored_code = run_submitted_code(exercise, code)
-	update_test_cases(rows, submission)
-	status = get_exercise_status(rows)
-	frappe.db.set_value(
-		"LMS Programming Exercise Submission",
-		submission,
-		{"status": status, "code": stored_code, "full_code": stored_code == code},
-	)
+	graded = run_submitted_code(exercise, code, test_code)
+	update_test_cases(graded["rows"], submission)
+	frappe.db.set_value("LMS Programming Exercise Submission", submission, graded["fields"])
 
 
 def get_exercise_status(test_cases: list):

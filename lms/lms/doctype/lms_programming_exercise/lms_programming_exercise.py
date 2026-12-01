@@ -18,6 +18,16 @@ class LMSProgrammingExercise(RenamableAssessment, AuthoredDocument, Document):
 
 	def validate(self):
 		self.validate_test_cases()
+		self.validate_junit_mode()
+
+	def validate_junit_mode(self):
+		"""Our copy: JUnit mode, see lms/lms/junit_exercise.py."""
+		if not self.junit_mode:
+			return
+		if self.language != "Java":
+			frappe.throw(_("JUnit mode needs the language Java."))
+		if not (self.faulty_code or "").strip():
+			frappe.throw(_("JUnit mode needs faulty code: the learner's tests must fail on it."))
 
 	def validate_test_cases(self):
 		if not self.test_cases:

@@ -65,13 +65,19 @@ def runner_url() -> str:
 
 
 def run_once(base_url: str, runtime: str, code: str, stdin: str) -> str:
+	return read_stdout(post_exec(base_url, runtime, code, {"filename": "stdin", "contents": stdin}))
+
+
+def post_exec(base_url: str, runtime: str, code: str, file: dict) -> str:
+	"""Run `code` with one more file next to it. Returns the raw response: one
+	JSON message per line."""
 	try:
 		response = requests.post(
 			f"{base_url}/exec",
 			json={
 				"runtime": runtime,
 				"code": code,
-				"files": [{"filename": "stdin", "contents": stdin}],
+				"files": [file],
 				"raw_output": True,
 			},
 			timeout=RUN_TIMEOUT,
@@ -80,26 +86,57 @@ def run_once(base_url: str, runtime: str, code: str, stdin: str) -> str:
 	except requests.RequestException as e:
 		raise RunnerUnavailable from e
 
-	return read_stdout(response.text)
+	return response.text
+
+
+# Our copy: JUnit mode. The runtime runs the tests in this file on the code.
+JUNIT_TEST_FILENAME = "MainTest.java"
+
+
+def run_junit_tests(language: str, code: str, test_code: str) -> dict:
+	"""Our copy: JUnit mode. Run the JUnit tests in `test_code` on `code`.
+
+	Returns `tests`, a list of {"name", "status": "passed" or "failed", "message"},
+	and `output`, what the run printed. `tests` is None when the tests did not run:
+	the output then says why (a compile error), or the time limit stopped the run."""
+	runtime = (language or "java").lower()
+	try:
+		body = post_exec(
+			runner_url(), runtime, code, {"filename": JUNIT_TEST_FILENAME, "contents": test_code}
+		)
+		messages = read_messages(body)
+	except RunnerUnavailable:
+		frappe.throw(_("The code runner could not be reached, so nothing was saved. Please try again."))
+
+	report = next((message for message in messages if message.get("msgtype") == "junit"), None)
+	return {"tests": report.get("tests") if report else None, "output": stdout_of(messages)}
 
 
 def read_stdout(body: str) -> str:
-	"""Join the stdout writes of a raw `/exec` response: one JSON message per line.
+	"""Join the stdout writes of a raw `/exec` response."""
+	return stdout_of(read_messages(body))
+
+
+def read_messages(body: str) -> list[dict]:
+	"""The messages of a raw `/exec` response: one JSON message per line.
 	A run that never reports its exit status was cut off, not finished."""
-	stdout = []
-	exited = False
+	messages = []
 	for line in body.splitlines():
 		if not line.strip():
 			continue
 		try:
-			message = json.loads(line)
+			messages.append(json.loads(line))
 		except ValueError as e:
 			raise RunnerUnavailable from e
-		if message.get("msgtype") == "write" and message.get("file") == "stdout":
-			stdout.append(message.get("data") or "")
-		elif message.get("msgtype") == "exitstatus":
-			exited = True
 
-	if not exited:
+	if not any(message.get("msgtype") == "exitstatus" for message in messages):
 		raise RunnerUnavailable
-	return "".join(stdout)
+	return messages
+
+
+def stdout_of(messages: list[dict]) -> str:
+	return "".join(
+		message.get("data") or ""
+		for message in messages
+		if message.get("msgtype") == "write" and message.get("file") == "stdout"
+	)

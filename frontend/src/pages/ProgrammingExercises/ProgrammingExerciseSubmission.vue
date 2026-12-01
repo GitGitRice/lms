@@ -38,11 +38,24 @@
 				:duration="duration"
 				:running="running"
 				:canRun="canRun"
-				:saved="saved"
+				:saved="saved || testSaved"
 				:submissionStatus="submissionDoc?.status"
+				:junit="isJUnit"
+				:junitRun="junitRun"
+				:junitChecks="junitChecks"
 				@run="submitCode"
+				@submit="submitTests"
 				@reset="resetCode"
 			>
+				<template v-if="isJUnit" #testEditor>
+					<ExerciseCodeEditor
+						:modelValue="testCode"
+						@update:modelValue="editTestCode"
+						:language="editorLanguage"
+						:readonly="running"
+						:label="__('Your Test')"
+					/>
+				</template>
 				<template #editor>
 					<ExerciseCodeEditor
 						:modelValue="code"
@@ -86,8 +99,15 @@ import type { UserResource } from '@/composables/useStudentView'
 import { useExerciseDraft } from '@/composables/useExerciseDraft'
 import {
 	loadLiveCode,
+	runJUnitTests,
 	runLiveCode,
 } from '@/pages/ProgrammingExercises/liveCode'
+import type { JUnitRun } from '@/pages/ProgrammingExercises/liveCode'
+import {
+	consoleLinesFor,
+	parseChecks,
+	runOfChecks,
+} from '@/pages/ProgrammingExercises/junitMode'
 import {
 	sameBlock,
 	useKeyboardShortcuts,
@@ -116,6 +136,9 @@ type Exercise = {
 	language: string
 	problem_statement: string
 	starter_code: string | null
+	// Our copy: JUnit mode, see junitMode.ts.
+	junit_mode?: number
+	starter_test?: string | null
 	test_cases: ExerciseTestCase[]
 }
 
@@ -172,6 +195,19 @@ const {
 	saved,
 } = useExerciseDraft(exerciseID, userName)
 
+// Our copy: JUnit mode. The learner's test has its own editor and its own draft.
+const isJUnit = computed<boolean>(() => Boolean(exercise.value?.junit_mode))
+const testCode = ref<string>('')
+// The last run of the learner's tests; null before the first run.
+const junitRun = ref<JUnitRun | null>(null)
+const testDraftKey = computed<string>(() => `${props.exerciseID}:test`)
+const {
+	draft: testDraft,
+	save: saveTestDraft,
+	clear: clearTestDraft,
+	saved: testSaved,
+} = useExerciseDraft(testDraftKey, userName)
+
 onMounted(() => {
 	checkIfUserIsPermitted()
 	checkIfInLesson()
@@ -207,6 +243,7 @@ watch(
 		if (name === submissionID.value) return
 		submissionID.value = name
 		results.value = []
+		junitRun.value = null
 		consoleLines.value = []
 		duration.value = null
 		submission.value = name === 'new' ? null : submissionFor(name)
@@ -252,6 +289,7 @@ watch(exerciseID, () => {
 	// mapped against the previous exercise and could show a hidden answer.
 	exercise.value = null
 	results.value = []
+	junitRun.value = null
 	consoleLines.value = []
 	duration.value = null
 	loadExercise()
@@ -294,6 +332,9 @@ const submission = shallowRef(
 )
 const submissionDoc = computed(() => submission.value?.doc ?? null)
 
+// Our copy: JUnit mode. The three checks that the server stored with the submission.
+const junitChecks = computed(() => parseChecks(submissionDoc.value?.junit_checks))
+
 // Viewing someone else's submission neither reads nor writes this viewer's draft.
 const ownsSubmission = computed<boolean>(
 	() =>
@@ -306,6 +347,10 @@ const boilerplate = computed<string>(() =>
 
 const startingCode = computed<string>(
 	() => exercise.value?.starter_code || boilerplate.value
+)
+
+const startingTest = computed<string>(() =>
+	isJUnit.value ? exercise.value?.starter_test || '' : ''
 )
 
 const editorLanguage = computed<ExerciseLanguage>(() => {
@@ -332,7 +377,22 @@ const editCode = (value: string) => {
 	if (ownsSubmission.value) writeDraft(draftGeneration.value, value)
 }
 
+const editTestCode = (value: string) => {
+	testCode.value = value
+	if (ownsSubmission.value) writeTestDraft(draftGeneration.value, value)
+}
+
+const applyTestCode = () => {
+	if (!isJUnit.value) return
+	if (ownsSubmission.value && testDraft.value !== null) {
+		testCode.value = testDraft.value
+		return
+	}
+	testCode.value = submissionDoc.value?.test_code || startingTest.value
+}
+
 const applySourceCode = () => {
+	applyTestCode()
 	if (ownsSubmission.value && draft.value !== null) {
 		code.value = draft.value
 		return
@@ -375,6 +435,20 @@ watch([exerciseID, userName], () => {
 const writeDraft = useDebounceFn(
 	draftWriter(saveDraft, () => draftGeneration.value),
 	800
+)
+
+const writeTestDraft = useDebounceFn(
+	draftWriter(saveTestDraft, () => draftGeneration.value),
+	800
+)
+
+watch(
+	testDraft,
+	(value) => {
+		if (ownsSubmission.value && value !== null && value !== testCode.value)
+			testCode.value = value
+	},
+	{ immediate: true }
 )
 
 // Inline, AssessmentBlock has already gated on a session, and moving the
@@ -434,6 +508,7 @@ watch(
 			submissionPending.value = false
 			checkIfUserIsPermitted(doc)
 			restoreResults()
+			restoreJUnitRun()
 			applySourceCode()
 		}
 	},
@@ -461,10 +536,73 @@ const submitCode = async () => {
 	if (running.value || !canRun.value) return
 	running.value = true
 	try {
+		if (isJUnit.value) {
+			// JUnit mode: Run only runs the tests. Submit saves.
+			await runTests()
+			return
+		}
 		await runCode()
 		await createSubmission()
 	} finally {
 		running.value = false
+	}
+}
+
+// Our copy: JUnit mode. Submit: the server runs the three checks and saves.
+const submitTests = async () => {
+	if (running.value || !canRun.value || !isJUnit.value) return
+	running.value = true
+	try {
+		await createSubmission()
+	} finally {
+		running.value = false
+	}
+}
+
+// Our copy: JUnit mode. Run the learner's tests on the learner's code.
+const runTests = async () => {
+	junitRun.value = null
+	duration.value = null
+	consoleLines.value = [{ text: '$ junit MainTest.java', stream: 'command' }]
+	const startedAt = performance.now()
+	let run: JUnitRun
+	try {
+		run = await runJUnitTests({
+			baseUrl: falconURL.value,
+			runtime: 'java',
+			code: code.value,
+			testCode: testCode.value,
+		})
+	} catch (failure: unknown) {
+		consoleLines.value.push({ text: messageOf(failure), stream: 'stderr' })
+		return
+	}
+	showJUnitRun(run)
+	duration.value = (performance.now() - startedAt) / 1000
+}
+
+const showJUnitRun = (run: JUnitRun) => {
+	junitRun.value = run
+	consoleLines.value = [
+		{ text: '$ junit MainTest.java', stream: 'command' },
+		...consoleLinesFor(run),
+	]
+}
+
+// A stored submission shows the server's run of the learner's tests.
+const restoreJUnitRun = () => {
+	if (junitRun.value || !junitChecks.value) return
+	junitRun.value = runOfChecks(junitChecks.value)
+}
+
+// After a submit, the screen shows what the server ran: the verdict that counts.
+const showSubmittedChecks = () => {
+	if (junitChecks.value) showJUnitRun(runOfChecks(junitChecks.value))
+	duration.value = null
+	if (submissionDoc.value?.status === 'Passed') {
+		toast.success(__('Submitted. All three checks passed.'))
+	} else {
+		toast.warning(__('Submitted. Not all checks passed. See the checks.'))
 	}
 }
 
@@ -513,7 +651,10 @@ const runCode = async () => {
 }
 
 const resetCode = () => {
-	if (code.value === startingCode.value) {
+	if (
+		code.value === startingCode.value &&
+		testCode.value === startingTest.value
+	) {
 		applyReset()
 		return
 	}
@@ -538,7 +679,10 @@ const resetCode = () => {
 
 const applyReset = () => {
 	clearDraft()
+	clearTestDraft()
 	code.value = startingCode.value
+	testCode.value = startingTest.value
+	junitRun.value = null
 	results.value = []
 	consoleLines.value = []
 	duration.value = null
@@ -566,7 +710,7 @@ const createSubmission = async () => {
 	// Guarded here, not on the button, because Mod+Enter reaches it too. A
 	// preview would otherwise write a real submission under the author's name.
 	if (props.preview) return
-	if (!results.value.length) return
+	if (!isJUnit.value && !results.value.length) return
 	// markLessonProgress reads the URL, which may be another lesson by the time
 	// the save lands.
 	const lessonPath = window.location.pathname
@@ -576,9 +720,12 @@ const createSubmission = async () => {
 		exercise: props.exerciseID,
 		submission: submissionID.value,
 		code: code.value,
+		// JUnit mode: the server runs the learner's tests too.
+		test_code: isJUnit.value ? testCode.value : undefined,
 	})
 		.then(async (name) => {
 			clearDraft()
+			clearTestDraft()
 			const created = submissionID.value == 'new'
 			submissionID.value = name
 			if (created && !props.embedded) {
@@ -591,6 +738,10 @@ const createSubmission = async () => {
 			await fetchSubmission(name)
 			if (props.embedded && window.location.pathname === lessonPath)
 				markLessonProgress()
+			if (isJUnit.value) {
+				showSubmittedChecks()
+				return
+			}
 			if (showSavedResults(ran)) {
 				toast.warning(
 					__(

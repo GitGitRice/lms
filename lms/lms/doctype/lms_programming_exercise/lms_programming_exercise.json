@@ -13,6 +13,9 @@
   "section_break_tjwv",
   "problem_statement",
   "starter_code",
+  "junit_mode",
+  "starter_test",
+  "faulty_code",
   "section_break_ftkh",
   "test_cases"
  ],
@@ -68,6 +71,28 @@
    "fieldtype": "Table MultiSelect",
    "label": "Authors",
    "options": "LMS Content Author"
+  },
+  {
+   "default": "0",
+   "description": "Java only. The learner writes a JUnit test (MainTest.java) and the code (Main.java). A submission passes when three checks hold: the learner's tests pass on the learner's code, the test cases below pass on the learner's code, and the learner's tests fail on the faulty code.",
+   "fieldname": "junit_mode",
+   "fieldtype": "Check",
+   "label": "JUnit Mode"
+  },
+  {
+   "depends_on": "junit_mode",
+   "description": "Prefills the learner's test editor.",
+   "fieldname": "starter_test",
+   "fieldtype": "Code",
+   "label": "Starter Test"
+  },
+  {
+   "depends_on": "junit_mode",
+   "description": "The code with a fault in it. The learner's tests must fail on it. Readable only at permlevel 1, so a learner never receives it.",
+   "fieldname": "faulty_code",
+   "fieldtype": "Code",
+   "label": "Faulty Code",
+   "permlevel": 1
   }
  ],
  "grid_page_length": 50,
@@ -78,7 +103,7 @@
    "link_fieldname": "exercise"
   }
  ],
- "modified": "2026-09-08 02:30:00.000000",
+ "modified": "2026-12-01 17:00:00.000000",
  "modified_by": "sayali@frappe.io",
  "module": "LMS",
  "name": "LMS Programming Exercise",
