@@ -7,6 +7,7 @@ the case's input as a file named `stdin`, the runtime's default command."""
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 
 import frappe
 import requests
@@ -39,9 +40,19 @@ def run_test_cases(language: str, code: str, test_cases: list) -> list[str]:
 	runtime = (language or "python").lower()
 	inputs = [case.input or "" for case in test_cases]
 
+	# Patch 0006: each run reads the site config (exec_headers), and a worker thread has no site of its own. So each
+	# run gets a copy of this request's context (frappe.local is context-local); one copy per run, because one
+	# context cannot be entered by two threads at once.
+	contexts = [copy_context() for _ in inputs]
 	try:
 		with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_RUNS, len(inputs))) as pool:
-			return list(pool.map(lambda stdin: run_once(base_url, runtime, code, stdin), inputs))
+			return list(
+				pool.map(
+					lambda context, stdin: context.run(run_once, base_url, runtime, code, stdin),
+					contexts,
+					inputs,
+				)
+			)
 	except RunnerUnavailable:
 		frappe.throw(_("The code runner could not be reached, so nothing was saved. Please try again."))
 
@@ -68,6 +79,18 @@ def run_once(base_url: str, runtime: str, code: str, stdin: str) -> str:
 	return read_stdout(post_exec(base_url, runtime, code, {"filename": "stdin", "contents": stdin}))
 
 
+# Patch 0006 (CS repo, plan session "LMS fork patches for the next image", plan group 5, 2026-12-02). The gate on the
+# server lets POST /falcon/exec through only with this header and the key of the site config (falcon_exec_key).
+# Caller: post_exec passes headers=exec_headers() to requests.post. With no key (the local dev site) it sends none.
+FALCON_KEY_HEADER = "X-Falcon-Key"
+
+
+def exec_headers() -> dict[str, str]:
+	"""Patch 0006: {"X-Falcon-Key": <falcon_exec_key>} when the site config has the key, else {}."""
+	key = frappe.conf.get("falcon_exec_key")
+	return {FALCON_KEY_HEADER: key} if key else {}
+
+
 def post_exec(base_url: str, runtime: str, code: str, file: dict) -> str:
 	"""Run `code` with one more file next to it. Returns the raw response: one
 	JSON message per line."""
@@ -80,6 +103,7 @@ def post_exec(base_url: str, runtime: str, code: str, file: dict) -> str:
 				"files": [file],
 				"raw_output": True,
 			},
+			headers=exec_headers(),
 			timeout=RUN_TIMEOUT,
 		)
 		response.raise_for_status()
