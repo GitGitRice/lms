@@ -8,8 +8,10 @@ index derived from it. One reading, shared by the lesson save and the backfill p
 the two cannot drift apart.
 """
 
+import html
 import json
 import re
+from urllib.parse import unquote, urlsplit
 
 import frappe
 from frappe import _
@@ -68,9 +70,9 @@ def _placements(body, content, instructor_content) -> dict:
 	"""(type, name) -> instructor_only, with the student-visible placement winning.
 	setdefault, not assignment: the other way round hides a student's own quiz."""
 	placements = {}
-	for row in extract_lesson_assessments(body, content):
+	for row in extract_lesson_assessments(body, content) + _linked_assignments(content):
 		placements[(row["assessment_type"], row["assessment_name"])] = 0
-	for row in extract_lesson_assessments(None, instructor_content):
+	for row in extract_lesson_assessments(None, instructor_content) + _linked_assignments(instructor_content):
 		placements.setdefault((row["assessment_type"], row["assessment_name"]), 1)
 	return placements
 
@@ -107,6 +109,78 @@ def _assessments_in_macros(body: str) -> list[dict]:
 		{"assessment_type": LEGACY_MACRO_DOCTYPES[macro], "assessment_name": value}
 		for macro, value in find_macros(body)
 		if macro in LEGACY_MACRO_DOCTYPES and value
+	]
+
+
+# Patch 0005 (CS repo, plan session "assignment fault", 2026-12-02). A link to an assignment's submission page places
+# the assignment like an `assignment` block, so an enrolled student may open and submit it. A link never gates
+# completion (get_assignment_progress reads blocks only), and a grade never completes a lesson through a link
+# (embedding_lessons). Callers: _placements (content -> instructor_only 0, instructor_content -> setdefault 1) and
+# course_lesson._student_placements.
+
+
+# An href attribute in block HTML, quoted either way. Editor.js writes double quotes.
+_HREF_RE = re.compile(r"""(?<![\w-])href\s*=\s*(["'])(.*?)\1""", re.IGNORECASE | re.DOTALL)
+# The path of an assignment's submission page. One path segment for the name.
+_SUBMISSION_PATH_RE = re.compile(r"/lms/assignment-submission/([^/]+)/new")
+# A link is relative (no scheme) or a full web URL; any host.
+_LINK_SCHEMES = {"", "http", "https"}
+
+
+def _linked_assignments(content: str | None) -> list[dict]:
+	"""Patch 0005: {"assessment_type": "LMS Assignment", "assessment_name": <name>} for each href in any block's data whose path is /lms/assignment-submission/<name>/new (relative, or a full URL with any host; <name> percent-decoded), in document order."""
+	found = []
+	for block in get_editorjs_blocks(content):
+		for text in _strings_in(block.get("data")):
+			for _quote, href in _HREF_RE.findall(text):
+				name = _submission_link_name(href)
+				if name:
+					found.append({"assessment_type": "LMS Assignment", "assessment_name": name})
+	return found
+
+
+def _strings_in(value) -> list[str]:
+	"""Every string inside a block's data, depth first, in order: a paragraph's text,
+	the items of a (nested) list, the cells of a table."""
+	if isinstance(value, str):
+		return [value]
+	if isinstance(value, dict):
+		value = list(value.values())
+	if isinstance(value, list):
+		return [text for item in value for text in _strings_in(item)]
+	return []
+
+
+def _submission_link_name(href: str) -> str | None:
+	"""The assignment name of one submission link, or None for any other link."""
+	try:
+		parts = urlsplit(html.unescape(href).strip())
+	except ValueError:
+		return None
+	if parts.scheme.lower() not in _LINK_SCHEMES:
+		return None
+	match = _SUBMISSION_PATH_RE.fullmatch(parts.path)
+	if not match:
+		return None
+	return unquote(match.group(1)) or None
+
+
+def embedding_lessons(lessons: list[str], assessment_type: str, assessment_name: str) -> list[str]:
+	"""Patch 0005: the lessons of `lessons` whose student content (`content`, else `body`) embeds the assessment as a block or macro, not only as a link; order kept."""
+	if not lessons:
+		return []
+	fields = {
+		row.name: row
+		for row in frappe.get_all(
+			"Course Lesson", filters={"name": ("in", list(lessons))}, fields=["name", "body", "content"]
+		)
+	}
+	wanted = {"assessment_type": assessment_type, "assessment_name": assessment_name}
+	return [
+		lesson
+		for lesson in lessons
+		if lesson in fields
+		and wanted in extract_lesson_assessments(fields[lesson].body, fields[lesson].content)
 	]
 
 

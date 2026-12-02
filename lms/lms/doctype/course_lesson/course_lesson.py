@@ -20,7 +20,7 @@ from lms.lms.doctype.lms_enrollment.lms_enrollment import (
 	batched_enrollment_updates,
 	update_enrollment,
 )
-from lms.lms.lesson_assessments import lesson_assessment_rows
+from lms.lms.lesson_assessments import embedding_lessons, lesson_assessment_rows
 from lms.lms.permissions import (
 	INSTRUCTOR_FIELDS,
 	can_access_lesson,
@@ -719,6 +719,8 @@ def _student_placements(assessment_type: str, assessment_name: str) -> list[str]
 		pluck="parent",
 		distinct=True,
 	)
+	# Patch 0005: a link places an assignment, but a grade completes only a lesson that embeds it.
+	lessons = embedding_lessons(lessons, assessment_type, assessment_name)
 	if assessment_type == "LMS Quiz":
 		# The legacy quiz_id field has no placement row; get_lesson_quizzes counts it
 		# only on a lesson without block content.
