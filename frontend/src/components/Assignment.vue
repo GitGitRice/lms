@@ -202,6 +202,23 @@
 						</div>
 
 						<div
+							v-if="canRetry"
+							data-testid="assignment-retry"
+							class="flex items-start gap-x-2"
+						>
+							<span
+								class="lucide-rotate-ccw mt-0.5 size-3.5 shrink-0 text-ink-gray-5"
+							/>
+							<p class="text-p-sm text-ink-gray-6">
+								{{
+									__(
+										'This submission was graded Fail. Change your answer and save to submit it again.'
+									)
+								}}
+							</p>
+						</div>
+
+						<div
 							v-if="
 								user.data?.name == submissionDoc?.owner &&
 								submissionDoc?.comments
@@ -589,12 +606,18 @@ const canModifyAssignment = computed(() => {
 		return true
 	} else if (
 		submissionDoc.value?.owner == user.data?.name &&
-		submissionDoc.value?.status == 'Not Graded'
+		// Patch 0007: a Fail may be retried by editing it; a Pass is locked.
+		['Not Graded', 'Fail'].includes(submissionDoc.value?.status ?? '')
 	) {
 		return true
 	}
 	return false
 })
+
+// Patch 0007: after a Fail the owner may change the answer and save it again.
+const canRetry = computed(
+	() => canModifyAssignment.value && submissionDoc.value?.status == 'Fail'
+)
 
 const { scheduleBlocked, scheduleMessage } = useAssessmentSchedule(
 	() => assignment.data,

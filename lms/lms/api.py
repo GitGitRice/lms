@@ -422,6 +422,37 @@ def get_own_assignment_submission(assignment: str):
 
 
 @frappe.whitelist()
+def get_own_assignment_statuses(assignments: list | str) -> dict:
+	"""Patch 0007: {assignment name: status} of the session user's own submissions; names without one are left out."""
+	names = _assignment_names(assignments)
+	if not names:
+		return {}
+	rows = frappe.get_all(
+		"LMS Assignment Submission",
+		filters={"member": frappe.session.user, "assignment": ["in", names]},
+		fields=["assignment", "status"],
+	)
+	return {row.assignment: row.status for row in rows}
+
+
+_MAX_OWN_STATUS_NAMES = 50
+
+
+def _assignment_names(assignments: list | str) -> list[str]:
+	"""The names of get_own_assignment_statuses: a list, or a JSON string of one, of at most 50 strings."""
+	if isinstance(assignments, str):
+		try:
+			assignments = json.loads(assignments)
+		except ValueError:
+			frappe.throw(_("assignments must be a list of names"))
+	if not isinstance(assignments, list) or not all(isinstance(name, str) for name in assignments):
+		frappe.throw(_("assignments must be a list of names"))
+	if len(assignments) > _MAX_OWN_STATUS_NAMES:
+		frappe.throw(_("At most {0} assignments per request").format(_MAX_OWN_STATUS_NAMES))
+	return assignments
+
+
+@frappe.whitelist()
 def get_application_users(applications: list | str) -> list:
 	"""Applicant display details per application the caller may read. Applicants are
 	identified by application, not by email; send_job_application_email reaches them."""

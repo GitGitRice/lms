@@ -55,6 +55,8 @@ READ_ONLY_ENDPOINTS = (
 	"lms.lms.api.get_new_gateway_fields",
 	"lms.lms.api.get_notifications",
 	"lms.lms.api.get_own_assignment_submission",
+	# Patch 0007: the session user's own submission statuses; stores nothing.
+	"lms.lms.api.get_own_assignment_statuses",
 	"lms.lms.api.get_payment_field_meta",
 	"lms.lms.api.get_payment_gateway_details",
 	"lms.lms.api.get_profile_details",

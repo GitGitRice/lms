@@ -10,6 +10,7 @@
 	</PageHeader>
 	<div class="overflow-hidden h-[calc(100vh-3.2rem)]">
 		<Assignment
+			v-if="lookedUp"
 			:key="`${assignmentID}-${submissionName}`"
 			:assignmentID="assignmentID"
 			:submissionName="submissionName"
@@ -18,7 +19,8 @@
 	</div>
 </template>
 <script setup lang="ts">
-import { createResource, usePageMeta } from 'frappe-ui'
+import { call, createResource, usePageMeta } from 'frappe-ui'
+import router from '@/router'
 import PageHeader from '@/components/Layouts/pages/PageHeader.vue'
 import { computed, inject, onMounted, ref } from 'vue'
 import { sessionStore } from '../stores/session'
@@ -45,6 +47,33 @@ const props = withDefaults(
 	}>(),
 	{ submissionName: 'new' }
 )
+
+// Patch 0007: a link .../<assignment>/new opens the member's own submission when
+// there is one. The card waits for the lookup, so no empty form shows first.
+const lookedUp = ref(props.submissionName !== 'new')
+if (!lookedUp.value) {
+	call<string | null>('lms.lms.api.get_own_assignment_submission', {
+		assignment: props.assignmentID,
+	})
+		.then((submission) => {
+			if (!submission) return
+			// The new route gives this page its submissionName; the card is keyed by it.
+			return router.replace({
+				name: 'AssignmentSubmission',
+				params: {
+					assignmentID: props.assignmentID,
+					submissionName: submission,
+				},
+				query: router.currentRoute.value.query,
+			})
+		})
+		.catch(() => {
+			// No lookup: the empty form, as before patch 0007.
+		})
+		.finally(() => {
+			lookedUp.value = true
+		})
+}
 
 const title = createResource<{ title: string }>({
 	url: 'frappe.client.get_value',

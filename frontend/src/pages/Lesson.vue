@@ -472,6 +472,7 @@ import {
 	releaseLessonCompletion,
 } from '@/utils/markLessonProgress'
 import type { MarkedLesson } from '@/utils/markLessonProgress'
+import { markAssignmentLinks } from '@/utils/assignmentLinks'
 
 interface LessonProgressEvent {
 	course: string
@@ -769,7 +770,13 @@ const renderEditor = (holder: string, content: string): EditorJS | null => {
 		i18n: {
 			direction: textDirection(),
 		},
-		onReady: () => openLinksInNewTab(holder),
+		onReady: () => {
+			openLinksInNewTab(holder)
+			// Patch 0007: "Submitted: <status>" after each assignment link of the
+			// student content (not the instructor notes).
+			const root = holder === 'editor' ? document.getElementById(holder) : null
+			if (root) markAssignmentLinks(root)
+		},
 	})
 }
 

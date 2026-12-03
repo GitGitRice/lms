@@ -17,11 +17,17 @@ from lms.lms.utils import PRIVILEGED_ROLES, get_attachable_files, get_lms_route,
 AUDIO_EXTENSIONS = (".mp3", ".wav", ".ogg", ".m4a", ".aac", ".oga", ".opus", ".weba")
 
 
+def _may_grade() -> bool:
+	"""The session user may grade: the branch of enforce_grading_permission that keeps the grade fields."""
+	return can_grade() or bool(ADMIN_SITE_ROLES & set(frappe.get_roles()))
+
+
 class LMSAssignmentSubmission(Document):
 	def validate(self):
 		self.enforce_member_ownership()
 		self.enforce_assignment_access()
 		self.enforce_grading_permission()
+		self.apply_retry_rule()
 		self.sanitize_rich_text_fields()
 		self.validate_schedule_window()
 		self.validate_duplicates()
@@ -102,6 +108,26 @@ class LMSAssignmentSubmission(Document):
 			frappe.throw(_("Only evaluators can grade submissions."), frappe.PermissionError)
 		self.update(baseline)
 
+	def apply_retry_rule(self):
+		"""Patch 0007: an owner's changed answer reopens a Fail (Not Graded) and is refused on a Pass."""
+		if _may_grade() or self.is_new():
+			return
+		previous = self.get_doc_before_save()
+		if not previous or not self._answer_changed(previous):
+			return
+		if previous.status == "Pass":
+			frappe.throw(_("A passed submission cannot be changed."), frappe.ValidationError)
+		if previous.status == "Fail":
+			# Comments and evaluator stay, so the tutor's reason shows while the answer is edited.
+			self.status = "Not Graded"
+
+	def _answer_changed(self, previous) -> bool:
+		"""The answer is compared in its stored (sanitized) form, so an unchanged answer never reopens."""
+		answer = sanitize_rich_text(self.get("answer"))
+		if (answer or None) != (previous.get("answer") or None):
+			return True
+		return (self.get("assignment_attachment") or None) != (previous.get("assignment_attachment") or None)
+
 	def enforce_assignment_access(self):
 		"""A learner answers only an assignment a course or batch of theirs places.
 		The fetch_from fields would otherwise copy any assignment's question back."""
@@ -152,6 +178,9 @@ class LMSAssignmentSubmission(Document):
 			return
 		doc_before_save = self.get_doc_before_save()
 		if not doc_before_save:
+			return
+		# Patch 0007: only a grader's change notifies; a member's save changes the status only by the reopen.
+		if not _may_grade():
 			return
 		if doc_before_save.status != self.status or doc_before_save.comments != self.comments:
 			self.trigger_update_notification()
