@@ -60,6 +60,7 @@ import { mountBlock } from '@/utils/blockMount'
 import { Quiz } from '@/utils/quiz'
 import { Assignment } from '@/utils/assignment'
 import { Program } from '@/utils/program'
+import { expectBlockProse, richTextArea } from './helpers/blockProse'
 
 type Tool = { render: () => HTMLDivElement; destroy: () => void }
 let tools: Tool[] = []
@@ -210,4 +211,36 @@ describe('mountBlock in preview', () => {
 		expect(host.querySelector(':scope > [data-testid="probe"]')).not.toBeNull()
 		expect(host.hasAttribute('inert')).toBe(true)
 	})
+})
+
+// Guards rich text losing its look inside a lesson block (patch 0008). The
+// wrapper keeps not-prose, so the lesson's prose stays off the card's buttons
+// and labels; the brief and the problem carry block-prose, which it does not
+// switch off.
+describe('the prose look inside lesson blocks', () => {
+	it('marks the brief and the problem of the editor preview and gives them block-prose', async () => {
+		const brief = richTextArea(await renderInEditor(assignmentTool()), 'brief')
+		expect(brief.textContent).toContain('Write about your week.')
+		expectBlockProse(brief, ['block-prose-sm', 'block-prose-td:p-2'])
+
+		const problem = richTextArea(await renderInEditor(exerciseTool()), 'problem')
+		expect(problem.textContent).toContain('Print the numbers.')
+		expectBlockProse(problem, ['block-prose-sm'])
+	})
+
+	for (const readOnly of [true, false]) {
+		it(`keeps not-prose on the quiz, assignment and exercise wrappers ${readOnly ? 'in a lesson' : 'in the editor'}`, async () => {
+			const blocks = [
+				new Quiz({ data: { quiz: 'weekly-quiz' }, readOnly }),
+				new Assignment({ data: { assignment: 'ASG-1' }, readOnly }),
+				new Program({ data: { exercise: 'EX-1' }, api: {}, readOnly }),
+			]
+			for (const tool of blocks) {
+				const wrapper = await renderInEditor(tool)
+				expect(wrapper.classList.contains('not-prose')).toBe(true)
+				expect(wrapper.querySelector('.not-block-prose')).toBeNull()
+				expect(wrapper.classList.contains('not-block-prose')).toBe(false)
+			}
+		})
+	}
 })

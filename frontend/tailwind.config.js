@@ -1,5 +1,6 @@
 import frappeUIPreset, { content } from 'frappe-ui/tailwind'
 import containerQueries from '@tailwindcss/container-queries'
+import typography from '@tailwindcss/typography'
 import { safeAreaPlugin } from './tailwind/safeArea.js'
 
 // App code imports `@framework/ui` by name, through the package's `exports`.
@@ -49,5 +50,17 @@ export default {
 			},
 		},
 	},
-	plugins: [containerQueries, safeAreaPlugin],
+	// A second typography instance for rich text inside a lesson block. Every
+	// embedded block is wrapped in `not-prose`, which keeps the lesson's prose off
+	// the card's buttons and labels, and every `prose` rule stops at it: a brief,
+	// an answer, a grade comment, a quiz question or an exercise problem inside a
+	// block lost its list numbers, indents and headings. `block-prose` reads the
+	// same `theme.typography` (frappe-ui's colours and the `v3` sizes), so
+	// `block-prose-sm` looks like `prose-sm`, and only `not-block-prose` stops it.
+	// Each rich-text area carries both and is marked `data-rich-text`.
+	plugins: [
+		containerQueries,
+		safeAreaPlugin,
+		typography({ className: 'block-prose' }),
+	],
 }

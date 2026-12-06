@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ExerciseWorkspace from '@/components/ProgrammingExercises/ExerciseWorkspace.vue'
+import { expectBlockProse, richTextArea } from './helpers/blockProse'
 
 // vi.stubGlobal doesn't reach a template's `_ctx.__`; this mirrors setup.ts's
 // translate(): the string, or a { format } object when it has a {0}.
@@ -105,5 +106,17 @@ describe('ExerciseWorkspace', () => {
 		expect(pane.attributes('role')).toBeUndefined()
 		expect(pane.attributes('aria-live')).toBeUndefined()
 		expect(pane.findAll('[role="status"]')).toHaveLength(1)
+	})
+})
+
+// Guards the problem statement losing its list look inside a lesson block
+// (patch 0008): block-prose works inside the block's not-prose wrapper.
+describe('ExerciseWorkspace problem statement', () => {
+	it('marks the problem and gives it block-prose beside prose', () => {
+		const problem = richTextArea(mountWorkspace().element, 'problem')
+
+		expect(problem.textContent).toContain('Add two integers.')
+		expect(problem.classList.contains('prose')).toBe(true)
+		expectBlockProse(problem, ['block-prose-sm', 'block-prose-pre:bg-surface-gray-3'])
 	})
 })

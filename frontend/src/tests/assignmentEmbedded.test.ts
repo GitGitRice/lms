@@ -2,11 +2,13 @@
 // Came with this branch's change rendering the lesson's assignment inline.
 // Added on feat/assessment-visual-redesign; the old 500px iframe did all three.
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, reactive } from 'vue'
 
-const { call, setValue, routerPush, currentRoute, documentCache } = vi.hoisted(
+const { call, setValue, routerPush, currentRoute, documentCache, assignmentType } = vi.hoisted(
 	() => ({
+		// The type of the mocked assignment; Text shows the answer editor.
+		assignmentType: { value: 'URL' },
 		documentCache: new Map<string, unknown>(),
 		call: vi.fn(),
 		setValue: vi.fn(),
@@ -58,7 +60,11 @@ vi.mock('frappe-ui', () => {
 		toast: { error: vi.fn(), success: vi.fn() },
 		createResource: () =>
 			reactive({
-				data: { title: 'Portfolio', type: 'URL', question: '<p>Link.</p>' },
+				data: {
+					title: 'Portfolio',
+					type: assignmentType.value,
+					question: '<p>Link.</p>',
+				},
 				loading: false,
 				reload: vi.fn(),
 			}),
@@ -92,12 +98,17 @@ vi.mock('frappe-ui/experimental', () => ({
 vi.mock('@/router', () => ({
 	default: { push: routerPush, currentRoute },
 }))
+// Shows editorClass as classes, as the real editor puts it on its content element.
 vi.mock('@/components/RichTextEditor.vue', () => ({
-	default: defineComponent({ render: () => h('div') }),
+	default: defineComponent({
+		props: ['editorClass'],
+		setup: (props) => () => h('div', { class: props.editorClass }),
+	}),
 }))
 vi.mock('@/utils', () => ({ validateFile: vi.fn() }))
 
 import Assignment from '@/components/Assignment.vue'
+import { expectBlockProse, richTextArea } from './helpers/blockProse'
 
 const moderator = {
 	data: { name: 'learner@example.com', is_moderator: true },
@@ -203,4 +214,57 @@ describe('the assignment mounted inline in a lesson', () => {
 
 		expect(wrapper.text()).toContain('Grading')
 	})
+})
+
+// Guards the brief, the answer and the grade comment losing their list numbers,
+// indents and headings inside a lesson block (patch 0008): the block's
+// not-prose wrapper switches prose off, block-prose stays on.
+describe('the rich text of the assignment card', () => {
+	beforeEach(() => {
+		assignmentType.value = 'Text'
+	})
+	afterEach(() => {
+		assignmentType.value = 'URL'
+	})
+
+	const withComment = async (embedded: boolean) => {
+		const wrapper = await mountAssignment({ embedded, submissionName: 'SUB-1' })
+		// The mocked createResource calls no onSuccess, so load the submission
+		// here, as the card does once the assignment arrives.
+		const resource = documentCache.get('SUB-1') as {
+			doc: Record<string, unknown>
+			reload: () => void
+		}
+		resource.reload()
+		resource.doc.comments = '<ol><li>Right.</li></ol>'
+		await flushPromises()
+		return wrapper
+	}
+
+	for (const embedded of [true, false]) {
+		const where = embedded ? 'in a lesson' : 'on its own page'
+
+		it(`marks the brief and gives it block-prose ${where}`, async () => {
+			const wrapper = await withComment(embedded)
+
+			const brief = richTextArea(wrapper.element, 'brief')
+			expect(brief.classList.contains('prose')).toBe(true)
+			expectBlockProse(brief, ['block-prose-sm', 'block-prose-td:p-2'])
+		})
+
+		it(`marks the answer box and gives its content block-prose ${where}`, async () => {
+			const wrapper = await withComment(embedded)
+
+			const answer = richTextArea(wrapper.element, 'answer')
+			expectBlockProse(answer, ['prose-sm', 'block-prose-sm'])
+		})
+
+		it(`marks the grade comment and gives it block-prose ${where}`, async () => {
+			const wrapper = await withComment(embedded)
+
+			const comment = richTextArea(wrapper.element, 'comment')
+			expect(comment.textContent).toContain('Right.')
+			expectBlockProse(comment, ['block-prose-sm'])
+		})
+	}
 })

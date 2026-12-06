@@ -43,7 +43,8 @@
 					<div class="text-sm text-ink-gray-6">{{ __('Brief') }}</div>
 					<div
 						v-safe-html:rich="assignment.data.question"
-						class="ProseMirror prose prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2 prose-sm max-w-none !whitespace-normal"
+						data-rich-text="brief"
+						class="ProseMirror prose prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2 prose-sm block-prose block-prose-table:table-fixed block-prose-td:p-2 block-prose-th:p-2 block-prose-td:border block-prose-th:border block-prose-td:border-outline-gray-2 block-prose-th:border-outline-gray-2 block-prose-td:relative block-prose-th:relative block-prose-th:bg-surface-gray-2 block-prose-sm max-w-none !whitespace-normal"
 					></div>
 				</div>
 
@@ -166,6 +167,8 @@
 							/>
 							<RichTextEditor
 								:ariaLabelledby="answerLabelId"
+								data-rich-text="answer"
+								editorClass="prose-sm block-prose block-prose-sm"
 								:content="answer"
 								@change="(val) => (answer = val)"
 								:editable="canModifyAssignment"
@@ -229,7 +232,8 @@
 								{{ __('Comments by Evaluator') }}
 							</div>
 							<div
-								class="text-p-base text-ink-gray-9"
+								data-rich-text="comment"
+								class="block-prose block-prose-sm max-w-none text-ink-gray-9"
 								v-safe-html:rich="submissionDoc.comments"
 							></div>
 						</div>

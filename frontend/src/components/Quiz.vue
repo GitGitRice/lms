@@ -362,7 +362,8 @@
 								</div>
 								<div
 									:id="questionTextId"
-									class="text-p-base font-semibold text-ink-gray-9 break-words [&_img]:h-auto [&_img]:max-w-full"
+									data-rich-text="question"
+									class="block-prose block-prose-sm max-w-none text-p-base font-semibold text-ink-gray-9 break-words [&_img]:h-auto [&_img]:max-w-full"
 									v-safe-html:rich="questionDetails.data.question"
 								></div>
 							</div>

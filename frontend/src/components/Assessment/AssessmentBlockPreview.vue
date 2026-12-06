@@ -73,7 +73,8 @@
 				<div class="text-sm text-ink-gray-6">{{ __('Brief') }}</div>
 				<div
 					v-safe-html:rich="details.doc.question"
-					class="ProseMirror prose prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2 prose-sm max-w-none !whitespace-normal"
+					data-rich-text="brief"
+					class="ProseMirror prose prose-table:table-fixed prose-td:p-2 prose-th:p-2 prose-td:border prose-th:border prose-td:border-outline-gray-2 prose-th:border-outline-gray-2 prose-td:relative prose-th:relative prose-th:bg-surface-gray-2 prose-sm block-prose block-prose-table:table-fixed block-prose-td:p-2 block-prose-th:p-2 block-prose-td:border block-prose-th:border block-prose-td:border-outline-gray-2 block-prose-th:border-outline-gray-2 block-prose-td:relative block-prose-th:relative block-prose-th:bg-surface-gray-2 block-prose-sm max-w-none !whitespace-normal"
 				></div>
 			</div>
 			<div class="flex min-w-0 flex-col">
@@ -128,7 +129,8 @@
 				<div class="text-sm text-ink-gray-6">{{ __('Problem') }}</div>
 				<div
 					v-safe-html:rich="details.doc.problem_statement"
-					class="ProseMirror prose prose-sm max-w-none !whitespace-normal prose-pre:bg-surface-gray-3 prose-pre:text-ink-gray-9"
+					data-rich-text="problem"
+					class="ProseMirror prose prose-sm max-w-none !whitespace-normal prose-pre:bg-surface-gray-3 prose-pre:text-ink-gray-9 block-prose block-prose-sm block-prose-pre:bg-surface-gray-3 block-prose-pre:text-ink-gray-9"
 				></div>
 			</div>
 			<div class="flex min-w-0 flex-col">

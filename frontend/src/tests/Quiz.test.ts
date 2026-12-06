@@ -3,6 +3,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import Quiz from '@/components/Quiz.vue'
+import { expectBlockProse, richTextArea } from './helpers/blockProse'
 
 const resourceState = vi.hoisted(() => ({
 	cache: new Map<string, any>(),
@@ -694,6 +695,28 @@ describe('Quiz closed while submitting', () => {
 		await wrapper.vm.$nextTick()
 
 		expect(submitButton().attributes('disabled')).toBeDefined()
+		wrapper.unmount()
+	})
+})
+
+// Guards the question text showing a list as plain lines, on the quiz page and
+// in a lesson block (patch 0008): it had no prose at all; block-prose works
+// inside the block's not-prose wrapper too.
+describe('Quiz question text', () => {
+	beforeEach(() => {
+		resourceState.response = choicesQuizResponse(1)
+	})
+
+	it('marks the question and gives it block-prose, keeping its own size, weight and colour', async () => {
+		const wrapper = mountQuiz()
+		await flushPromises()
+		await startQuiz(wrapper)
+
+		const question = richTextArea(wrapper.element, 'question')
+		expectBlockProse(question, ['block-prose-sm'])
+		for (const name of ['text-p-base', 'font-semibold', 'text-ink-gray-9']) {
+			expect(question.classList.contains(name)).toBe(true)
+		}
 		wrapper.unmount()
 	})
 })

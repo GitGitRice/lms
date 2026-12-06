@@ -73,7 +73,8 @@
 				>
 					<div
 						v-safe-html:rich="problemStatement"
-						class="ProseMirror prose prose-sm max-w-none !whitespace-normal prose-pre:bg-surface-gray-3 prose-pre:text-ink-gray-9"
+						data-rich-text="problem"
+						class="ProseMirror prose prose-sm max-w-none !whitespace-normal prose-pre:bg-surface-gray-3 prose-pre:text-ink-gray-9 block-prose block-prose-sm block-prose-pre:bg-surface-gray-3 block-prose-pre:text-ink-gray-9"
 					></div>
 				</div>
 			</div>
