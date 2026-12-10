@@ -49,6 +49,7 @@
 							:courseName="course.data.name"
 							:getProgress="Boolean(membership)"
 							:editorLinks="isCourseAdmin && !preview"
+							:selectedLessonNumber="course.data.current_lesson"
 							:skeletonRows="outlineRows"
 						/>
 					</div>
@@ -199,10 +200,13 @@ const outlineStats = computed(() => {
 	return parts.join(' · ')
 })
 
-// The outline opens with its first chapter expanded.
-const outlineRows = computed<number>(
-	() => (outline.data?.length || 0) + (outline.data?.[0]?.lessons?.length || 0)
-)
+// The outline opens the chapter of the learner's current lesson, else the first.
+const outlineRows = computed<number>(() => {
+	const chapters = outline.data || []
+	const openIdx = Number(props.course.data?.current_lesson?.split('-')[0] || 1)
+	const open = chapters.find((c) => c.idx === openIdx)
+	return chapters.length + (open?.lessons?.length || 0)
+})
 
 const hasCourseContent = computed(() => {
 	const chapters = outline.data || []

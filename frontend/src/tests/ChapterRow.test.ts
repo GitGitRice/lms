@@ -355,3 +355,31 @@ describe('ChapterRow lock reason', () => {
 		expect(wrapper.text()).toContain(reason)
 	})
 })
+
+describe('ChapterRow open on load', () => {
+	const isOpen = (idx: number, selectedLessonNumber?: string) =>
+		mount(ChapterRow, {
+			props: {
+				chapter: { ...chapter, idx },
+				courseName: 'course-1',
+				selectedLessonNumber,
+			},
+			global: {
+				mocks: { __: (s: string) => s },
+				provide: { $user: { data: { name: 'student@example.com' } } },
+				stubs: { RouterLink: RouterLinkStub },
+			},
+		})
+			.find('[data-testid="outline-lesson"]')
+			.exists()
+
+	it('opens the chapter of the selected lesson and not the first one', () => {
+		expect(isOpen(4, '4-3')).toBe(true)
+		expect(isOpen(1, '4-3')).toBe(false)
+	})
+
+	it('opens the first chapter when no lesson is selected', () => {
+		expect(isOpen(1)).toBe(true)
+		expect(isOpen(4)).toBe(false)
+	})
+})
