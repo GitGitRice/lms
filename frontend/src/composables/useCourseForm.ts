@@ -144,6 +144,7 @@ export function useCourseForm(
 
 	const form: CourseForm = {
 		resource,
+		canEdit: computed(enabled),
 		instructors,
 		relatedCourses,
 		meta,

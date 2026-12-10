@@ -128,6 +128,7 @@ export function useCourseDraft(
 	const form: CourseDraft = {
 		...draft,
 		resource,
+		canEdit: ref(true),
 		instructors,
 		relatedCourses,
 		meta,

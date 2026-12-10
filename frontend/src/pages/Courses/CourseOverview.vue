@@ -138,8 +138,11 @@ const user = inject<SessionUser>('$user')
 const form = injectCourseForm()
 useCourseFlowChanges(props.course)
 
+// frappe-ui restores the record from the browser's storage, where an author who
+// used this browser before may have left it, so the record alone proves nothing.
 const editable = computed<boolean>(
-	() => !props.preview && Boolean(form?.resource.doc)
+	() =>
+		!props.preview && Boolean(form?.canEdit.value) && Boolean(form?.resource.doc)
 )
 
 // In student view the server already answers as a learner in that mode.

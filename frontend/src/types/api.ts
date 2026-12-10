@@ -168,6 +168,8 @@ export interface CourseFormMeta {
 
 export interface CourseFormContext {
 	resource: Resource<LMSCourse | null>
+	/** Whether the viewer may edit; `resource.doc` alone can be an older login's. */
+	canEdit: Readonly<Ref<boolean>>
 	instructors: Ref<string[]>
 	relatedCourses: Ref<string[]>
 	meta: CourseFormMeta
